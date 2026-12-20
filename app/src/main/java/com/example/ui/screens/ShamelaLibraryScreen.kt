@@ -49,15 +49,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.cloud.RemoteLibrary
 import com.example.domain.LocalizedStrings
-import com.example.domain.ShamelaCatalog
-import com.example.domain.ShamelaCategory
+import com.example.ui.components.libraryIconForKey
 import com.example.ui.theme.AmiriFamily
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ShamelaLibraryScreen(
     activeCategoryId: String,
+    libraries: List<RemoteLibrary>,
     strings: LocalizedStrings,
     onBack: () -> Unit,
     onSelectCategoryForChat: (String) -> Unit,
@@ -66,11 +67,11 @@ fun ShamelaLibraryScreen(
     BackHandler { onBack() }
 
     var searchQuery by remember { mutableStateOf("") }
-    val filtered = remember(searchQuery) {
-        if (searchQuery.isBlank()) ShamelaCatalog.categories
+    val filtered = remember(searchQuery, libraries) {
+        if (searchQuery.isBlank()) libraries
         else {
             val q = searchQuery.trim().lowercase()
-            ShamelaCatalog.categories.filter { cat ->
+            libraries.filter { cat ->
                 cat.titleEn.lowercase().contains(q) ||
                     cat.titleAr.contains(q) ||
                     cat.description.lowercase().contains(q) ||
@@ -153,7 +154,7 @@ fun ShamelaLibraryScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShamelaCategoryCard(
-    category: ShamelaCategory,
+    category: RemoteLibrary,
     isSelected: Boolean,
     onFocusClick: () -> Unit,
     onSamplePromptClick: () -> Unit
@@ -180,7 +181,7 @@ private fun ShamelaCategoryCard(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MenuBook,
+                        imageVector = libraryIconForKey(category.iconKey),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier

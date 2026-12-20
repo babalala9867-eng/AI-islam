@@ -65,6 +65,7 @@ fun MessageBubble(
     isLastModelMessage: Boolean,
     fontScale: Float,
     strings: LocalizedStrings,
+    emblemIconKey: String = "rosette",
     onCopy: (String) -> Unit,
     onSpeak: (CloudMessage, String) -> Unit,
     onToggleBookmark: (CloudMessage) -> Unit,
@@ -88,6 +89,7 @@ fun MessageBubble(
             isLastModelMessage = isLastModelMessage,
             fontScale = fontScale,
             strings = strings,
+            emblemIconKey = emblemIconKey,
             onCopy = onCopy,
             onSpeak = onSpeak,
             onToggleBookmark = onToggleBookmark,
@@ -159,6 +161,7 @@ private fun AssistantMessageItem(
     isLastModelMessage: Boolean,
     fontScale: Float,
     strings: LocalizedStrings,
+    emblemIconKey: String,
     onCopy: (String) -> Unit,
     onSpeak: (CloudMessage, String) -> Unit,
     onToggleBookmark: (CloudMessage) -> Unit,
@@ -175,14 +178,10 @@ private fun AssistantMessageItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_shamela_emblem_1797789308811),
-                contentDescription = "AI Islam emblem",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f), CircleShape)
+            AppEmblem(
+                iconKey = emblemIconKey,
+                size = 28.dp,
+                contentDescription = "${strings.appTitle} emblem"
             )
             Text(
                 text = strings.appTitle,

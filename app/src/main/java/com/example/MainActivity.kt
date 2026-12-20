@@ -40,17 +40,22 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ai.configureAppCheck
 import com.example.data.auth.signOut
+import com.example.data.cloud.AdminRepository
 import com.example.data.cloud.FirestoreChatRepository
+import com.example.data.cloud.RemoteAppConfig
 import com.example.data.local.SettingsRepository
 import com.example.domain.AppStringsProvider
+import com.example.domain.LocalizedStrings
 import com.example.domain.SupportedLanguages
 import com.example.domain.ThemeMode
 import com.example.ui.components.ChatDrawerContent
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ShamelaLibraryScreen
+import com.example.ui.screens.SupportScreen
 import com.example.ui.screens.VoiceCallScreen
 import com.example.ui.theme.AiIslamTheme
 import com.example.ui.viewmodel.AppScreen
@@ -91,37 +96,53 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            val language = remember(settings.languageCode) {
-                SupportedLanguages.byCode(settings.languageCode)
-            }
-            val layoutDir = if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val user = currentUser
+            val layoutDir = if (
+                SupportedLanguages.byCode(settings.languageCode).isRtl
+            ) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-            AiIslamTheme(
-                darkTheme = isDark,
-                dynamicColor = settings.dynamicColor
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
-                    val user = currentUser
-                    if (user == null) {
+            if (user == null) {
+                AiIslamTheme(
+                    darkTheme = isDark,
+                    dynamicColor = settings.dynamicColor
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                         AuthScreen(
                             onAuthSuccess = { currentUser = Firebase.auth.currentUser }
                         )
-                    } else {
-                        val uid = user.uid
-                        key(uid) {
-                            val app = application
-                            val vm: MainViewModel = viewModel(
-                                key = uid,
-                                factory = viewModelFactory {
-                                    initializer {
-                                        MainViewModel(
-                                            application = app,
-                                            repository = FirestoreChatRepository(app),
-                                            settingsRepo = settingsRepo
-                                        )
-                                    }
-                                }
-                            )
+                    }
+                }
+            } else {
+                val uid = user.uid
+                key(uid) {
+                    val app = application
+                    val vm: MainViewModel = viewModel(
+                        key = uid,
+                        factory = viewModelFactory {
+                            initializer {
+                                MainViewModel(
+                                    application = app,
+                                    repository = FirestoreChatRepository(app),
+                                    adminRepo = AdminRepository(app),
+                                    settingsRepo = settingsRepo
+                                )
+                            }
+                        }
+                    )
+                    val remoteConfig by vm.remoteConfig.collectAsStateWithLifecycle()
+                    val availableLanguages by vm.effectiveLanguages.collectAsStateWithLifecycle()
+                    val activeLang = remember(settings.languageCode, availableLanguages) {
+                        availableLanguages.firstOrNull { it.code == settings.languageCode }
+                            ?: SupportedLanguages.byCode(settings.languageCode)
+                    }
+                    val effectiveLayoutDir = if (activeLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+                    AiIslamTheme(
+                        darkTheme = isDark,
+                        dynamicColor = settings.dynamicColor,
+                        themePreset = remoteConfig.themePreset
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides effectiveLayoutDir) {
                             AiIslamRootApp(
                                 vm = vm,
                                 userEmail = user.email,
@@ -148,8 +169,27 @@ private fun AiIslamRootApp(
 
     val currentScreen by vm.currentScreen.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val strings = remember(settings.languageCode) {
+    val remoteConfig by vm.remoteConfig.collectAsStateWithLifecycle()
+    val remoteBackground by vm.remoteBackground.collectAsStateWithLifecycle()
+    val availableLanguages by vm.effectiveLanguages.collectAsStateWithLifecycle()
+    val rawLanguages by vm.rawLanguages.collectAsStateWithLifecycle()
+    val effectiveLibraries by vm.effectiveLibraries.collectAsStateWithLifecycle()
+    val rawLibraries by vm.rawLibraries.collectAsStateWithLifecycle()
+    val mySupportTickets by vm.mySupportTickets.collectAsStateWithLifecycle()
+    val adminUsers by vm.adminUsers.collectAsStateWithLifecycle()
+    val adminSupportTickets by vm.adminSupportTickets.collectAsStateWithLifecycle()
+    val adminStatusMessage by vm.adminStatusMessage.collectAsStateWithLifecycle()
+    val isAdminSaving by vm.isAdminSaving.collectAsStateWithLifecycle()
+
+    val openTicketsCount = remember(adminSupportTickets) {
+        adminSupportTickets.count { it.status == "open" }
+    }
+
+    val baseStrings = remember(settings.languageCode) {
         AppStringsProvider.forLanguage(settings.languageCode)
+    }
+    val strings = remember(baseStrings, remoteConfig) {
+        mergeRemoteStrings(baseStrings, remoteConfig)
     }
 
     val conversations by vm.conversations.collectAsStateWithLifecycle()
@@ -178,12 +218,21 @@ private fun AiIslamRootApp(
     val voiceCallError by vm.voiceCallError.collectAsStateWithLifecycle()
 
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingAdminBgOpacity by remember { mutableStateOf(0.14) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             vm.attachImage(uri)
+        }
+    }
+
+    val adminBgPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            vm.uploadAdminBackground(uri, pendingAdminBgOpacity)
         }
     }
 
@@ -272,6 +321,9 @@ private fun AiIslamRootApp(
                 activeConversationId = activeConversationId,
                 searchQuery = searchQuery,
                 strings = strings,
+                emblemIconKey = remoteConfig.emblemIconKey,
+                isAdmin = vm.isAdmin,
+                openTicketsCount = openTicketsCount,
                 onSearchChange = vm::updateChatSearch,
                 onNewChat = {
                     scope.launch { drawerState.close() }
@@ -288,6 +340,14 @@ private fun AiIslamRootApp(
                 onOpenBookmarks = {
                     scope.launch { drawerState.close() }
                     vm.navigateTo(AppScreen.BOOKMARKS)
+                },
+                onOpenSupport = {
+                    scope.launch { drawerState.close() }
+                    vm.navigateTo(AppScreen.SUPPORT)
+                },
+                onOpenAdminPanel = {
+                    scope.launch { drawerState.close() }
+                    vm.navigateTo(AppScreen.ADMIN_PANEL)
                 },
                 onOpenSettings = {
                     scope.launch { drawerState.close() }
@@ -307,6 +367,10 @@ private fun AiIslamRootApp(
                     composerText = composerText,
                     attachedImageUri = pendingImageUri,
                     activeCategoryId = activeCategoryId,
+                    libraries = effectiveLibraries,
+                    emblemIconKey = remoteConfig.emblemIconKey,
+                    backgroundConfig = remoteBackground,
+                    announcementText = if (remoteConfig.announcementEnabled) remoteConfig.announcementBanner else "",
                     settings = settings,
                     strings = strings,
                     isStreaming = isStreaming,
@@ -358,6 +422,7 @@ private fun AiIslamRootApp(
 
                 AppScreen.SHAMELA_LIBRARY -> ShamelaLibraryScreen(
                     activeCategoryId = activeCategoryId,
+                    libraries = effectiveLibraries,
                     strings = strings,
                     onBack = { vm.navigateTo(AppScreen.CHAT) },
                     onSelectCategoryForChat = { catId ->
@@ -384,11 +449,16 @@ private fun AiIslamRootApp(
                 AppScreen.SETTINGS -> SettingsScreen(
                     settings = settings,
                     strings = strings,
+                    availableLanguages = availableLanguages,
                     userEmail = userEmail,
+                    isAdmin = vm.isAdmin,
+                    openTicketsCount = openTicketsCount,
                     onBack = { vm.navigateTo(AppScreen.CHAT) },
                     onUpdateSettings = vm::updateSettings,
                     onTestVoice = vm::testVoice,
                     onClearAllHistory = vm::clearAllHistory,
+                    onOpenSupport = { vm.navigateTo(AppScreen.SUPPORT) },
+                    onOpenAdminPanel = { vm.navigateTo(AppScreen.ADMIN_PANEL) },
                     onSignOut = {
                         signOut(
                             credentialManager = credentialManager,
@@ -397,7 +467,68 @@ private fun AiIslamRootApp(
                         )
                     }
                 )
+
+                AppScreen.SUPPORT -> SupportScreen(
+                    appTitle = strings.appTitle,
+                    tickets = mySupportTickets,
+                    onBack = { vm.navigateTo(AppScreen.CHAT) },
+                    onSubmitTicket = vm::submitSupportTicket
+                )
+
+                AppScreen.ADMIN_PANEL -> AdminPanelScreen(
+                    isAdmin = vm.isAdmin,
+                    remoteConfig = remoteConfig,
+                    remoteBackground = remoteBackground,
+                    languages = rawLanguages,
+                    libraries = rawLibraries,
+                    users = adminUsers,
+                    tickets = adminSupportTickets,
+                    isSaving = isAdminSaving,
+                    statusMessage = adminStatusMessage,
+                    onClearStatus = vm::clearAdminStatus,
+                    onBack = { vm.navigateTo(AppScreen.CHAT) },
+                    onSaveConfig = vm::saveRemoteMainConfig,
+                    onPickBackgroundImage = { opacity ->
+                        pendingAdminBgOpacity = opacity
+                        adminBgPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onSaveBackgroundSettings = vm::saveAdminBackgroundSettings,
+                    onClearBackground = vm::clearAdminBackground,
+                    onSaveLanguage = vm::saveAdminLanguage,
+                    onDeleteLanguage = vm::deleteAdminLanguage,
+                    onSeedDefaultLanguages = vm::seedDefaultLanguages,
+                    onSaveLibrary = vm::saveAdminLibrary,
+                    onDeleteLibrary = vm::deleteAdminLibrary,
+                    onSeedDefaultLibraries = vm::seedDefaultLibraries,
+                    onReplyTicket = vm::replyToSupportTicket,
+                    onDeleteTicket = vm::deleteSupportTicket
+                )
             }
         }
     }
+}
+
+private fun mergeRemoteStrings(
+    base: LocalizedStrings,
+    remote: RemoteAppConfig
+): LocalizedStrings {
+    if (remote.updatedAt == null) return base
+    return base.copy(
+        appTitle = remote.appTitle.ifBlank { base.appTitle },
+        shamelaBadge = remote.shamelaBadge.ifBlank { base.shamelaBadge },
+        welcomeTitle = remote.welcomeTitle.ifBlank { base.welcomeTitle },
+        welcomeSubtitle = remote.welcomeSubtitle.ifBlank { base.welcomeSubtitle },
+        askPlaceholder = remote.askPlaceholder.ifBlank { base.askPlaceholder },
+        scopeNote = remote.scopeNote.ifBlank { base.scopeNote },
+        starter1Title = remote.starter1Title.ifBlank { base.starter1Title },
+        starter1Prompt = remote.starter1Prompt.ifBlank { base.starter1Prompt },
+        starter2Title = remote.starter2Title.ifBlank { base.starter2Title },
+        starter2Prompt = remote.starter2Prompt.ifBlank { base.starter2Prompt },
+        starter3Title = remote.starter3Title.ifBlank { base.starter3Title },
+        starter3Prompt = remote.starter3Prompt.ifBlank { base.starter3Prompt },
+        starter4Title = remote.starter4Title.ifBlank { base.starter4Title },
+        starter4Prompt = remote.starter4Prompt.ifBlank { base.starter4Prompt }
+    )
 }

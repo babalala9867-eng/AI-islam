@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatSize
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -67,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.domain.AppLanguage
 import com.example.domain.AppSettings
 import com.example.domain.FontSizeOption
 import com.example.domain.LocalizedStrings
@@ -80,11 +83,16 @@ import com.example.domain.ThemeMode
 fun SettingsScreen(
     settings: AppSettings,
     strings: LocalizedStrings,
+    availableLanguages: List<AppLanguage>,
     userEmail: String?,
+    isAdmin: Boolean = false,
+    openTicketsCount: Int = 0,
     onBack: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onTestVoice: () -> Unit,
     onClearAllHistory: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -93,8 +101,9 @@ fun SettingsScreen(
     var showMadhhabSheet by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
-    val selectedLanguage = remember(settings.languageCode) {
-        SupportedLanguages.byCode(settings.languageCode)
+    val selectedLanguage = remember(settings.languageCode, availableLanguages) {
+        availableLanguages.firstOrNull { it.code == settings.languageCode }
+            ?: SupportedLanguages.byCode(settings.languageCode)
     }
 
     Scaffold(
@@ -407,6 +416,24 @@ fun SettingsScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     }
+                    if (isAdmin) {
+                        SettingsClickableRow(
+                            icon = Icons.Outlined.AdminPanelSettings,
+                            title = if (openTicketsCount > 0) "Admin Panel ($openTicketsCount open)" else "Admin Panel",
+                            subtitle = "Edit texts, icons, background, languages, libraries & users",
+                            tag = "settings_admin_panel_row",
+                            onClick = onOpenAdminPanel
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    }
+                    SettingsClickableRow(
+                        icon = Icons.Outlined.SupportAgent,
+                        title = "Help & Support",
+                        subtitle = "Send an issue, suggestion, or message to the Admin",
+                        tag = "settings_support_row",
+                        onClick = onOpenSupport
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     SettingsClickableRow(
                         icon = Icons.Outlined.Logout,
                         title = "Sign Out",
@@ -454,11 +481,11 @@ fun SettingsScreen(
 
     if (showLanguageSheet) {
         var langSearch by remember { mutableStateOf("") }
-        val filtered = remember(langSearch) {
-            if (langSearch.isBlank()) SupportedLanguages.all
+        val filtered = remember(langSearch, availableLanguages) {
+            if (langSearch.isBlank()) availableLanguages
             else {
                 val q = langSearch.trim().lowercase()
-                SupportedLanguages.all.filter {
+                availableLanguages.filter {
                     it.englishName.lowercase().contains(q) ||
                         it.nativeName.lowercase().contains(q) ||
                         it.code.lowercase().contains(q)

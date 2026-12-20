@@ -3,6 +3,8 @@ package com.example.data.ai
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.cloud.CloudMessage
+import com.example.data.cloud.RemoteLibrary
+import com.example.domain.AppLanguage
 import com.example.domain.AppSettings
 import com.example.domain.ShamelaCatalog
 import com.example.domain.SupportedLanguages
@@ -47,10 +49,13 @@ class ShamelaAiService {
     private fun buildSystemInstruction(
         settings: AppSettings,
         shamelaCategoryId: String,
-        isVoiceCall: Boolean
+        isVoiceCall: Boolean,
+        activeLanguage: AppLanguage? = null,
+        activeLibrary: RemoteLibrary? = null,
+        customSystemPrompt: String = ""
     ): Content {
-        val lang = SupportedLanguages.byCode(settings.languageCode)
-        val category = ShamelaCatalog.byId(shamelaCategoryId)
+        val lang = activeLanguage ?: SupportedLanguages.byCode(settings.languageCode)
+        val fallbackCategory = ShamelaCatalog.byId(shamelaCategoryId)
 
         val voiceRule = if (isVoiceCall) {
             """
@@ -79,11 +84,18 @@ class ShamelaAiService {
             "Focus on clear explanations without heavy academic citation lists unless asked."
         }
 
-        val categoryFocus = if (category.id == "all") {
-            "Active Library Scope: Full Al-Maktaba Al-Shamela (all Islamic sciences)."
-        } else {
-            "Active Library Focus: ${category.titleEn} (${category.titleAr}). Prioritize classical works such as: ${category.keyWorks.joinToString(", ")}."
+        val categoryFocus = when {
+            shamelaCategoryId == "all" && activeLibrary == null ->
+                "Active Library Scope: Full Al-Maktaba Al-Shamela (all Islamic sciences)."
+            activeLibrary != null ->
+                "Active Library Focus: ${activeLibrary.titleEn} (${activeLibrary.titleAr}). ${activeLibrary.description} Prioritize classical works such as: ${activeLibrary.keyWorks.joinToString(", ")}."
+            else ->
+                "Active Library Focus: ${fallbackCategory.titleEn} (${fallbackCategory.titleAr}). Prioritize classical works such as: ${fallbackCategory.keyWorks.joinToString(", ")}."
         }
+
+        val adminAddendum = customSystemPrompt.trim().takeIf { it.isNotEmpty() }?.let {
+            "\n\nADDITIONAL SCHOLARLY & EDITORIAL GUIDANCE:\n$it"
+        } ?: ""
 
         val promptText = """
             You are **AI Islam**, a dignified, fast, scholarly Islamic assistant grounded in the classical library **Al-Maktaba Al-Shamela (المكتبة الشاملة)**.
@@ -106,7 +118,7 @@ class ShamelaAiService {
 
             $voiceRule
 
-            Maintain utmost respect, humility, warmth, and accuracy (ending complex legal points with "And Allah knows best" / equivalent in ${lang.englishName}).
+            Maintain utmost respect, humility, warmth, and accuracy (ending complex legal points with "And Allah knows best" / equivalent in ${lang.englishName}).$adminAddendum
         """.trimIndent()
 
         return content("system") { text(promptText) }
@@ -173,9 +185,19 @@ class ShamelaAiService {
         settings: AppSettings,
         shamelaCategoryId: String,
         isVoiceCall: Boolean = false,
+        activeLanguage: AppLanguage? = null,
+        activeLibrary: RemoteLibrary? = null,
+        customSystemPrompt: String = "",
         onChunk: suspend (String) -> Unit
     ): String {
-        val sysInstruction = buildSystemInstruction(settings, shamelaCategoryId, isVoiceCall)
+        val sysInstruction = buildSystemInstruction(
+            settings = settings,
+            shamelaCategoryId = shamelaCategoryId,
+            isVoiceCall = isVoiceCall,
+            activeLanguage = activeLanguage,
+            activeLibrary = activeLibrary,
+            customSystemPrompt = customSystemPrompt
+        )
         val primary by lazy {
             createModel("gemini-4-hydrogen", ThinkingLevel.LOW, sysInstruction)
         }
@@ -228,10 +250,14 @@ class ShamelaAiService {
         }
     }
 
-    suspend fun generateTitle(userMessage: String, languageCode: String): String {
+    suspend fun generateTitle(
+        userMessage: String,
+        languageCode: String,
+        activeLanguage: AppLanguage? = null
+    ): String {
         if (userMessage.isBlank()) return "Islamic Image Inquiry"
         return try {
-            val lang = SupportedLanguages.byCode(languageCode)
+            val lang = activeLanguage ?: SupportedLanguages.byCode(languageCode)
             val model = Firebase.ai.generativeModel(
                 modelName = "gemini-3.5-flash-lite",
                 generationConfig = generationConfig {

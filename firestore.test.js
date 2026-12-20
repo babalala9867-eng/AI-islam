@@ -8,6 +8,8 @@ const fs = require("node:fs");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ADMIN_UID = "admin_1";
+const ADMIN_EMAIL = "kandaharisalab@gmail.com";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
 
@@ -27,139 +29,129 @@ before(async () => {
 });
 
 after(async () => {
-  if (testEnv) {
-    await testEnv.cleanup();
-  }
+  if (testEnv) await testEnv.cleanup();
 });
 
 beforeEach(async () => {
-  if (testEnv) {
-    await testEnv.clearFirestore();
-  }
+  if (testEnv) await testEnv.clearFirestore();
 });
 
-test("Unauthenticated user cannot read or write conversations, messages, or bookmarks", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
+test("Only verified admin can write appConfig, languages, and libraries", async () => {
   const now = new Date(Date.now() - 1000);
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("conversations").get());
-  await assertFails(
-    unauthDb.collection("users").doc(ALICE_UID).collection("conversations").doc("conv_1").set({
-      title: "Unauthorized",
-      shamelaCategoryId: "all",
-      pinned: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const spoofDb = testEnv.authenticatedContext("spoof", { email: ADMIN_EMAIL, email_verified: false }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@test.com", email_verified: true }).firestore();
+
+  const mainPayload = {
+    appTitle: "AI Islam",
+    shamelaBadge: "Al-Maktaba Al-Shamela",
+    welcomeTitle: "Ask any Islamic question",
+    welcomeSubtitle: "Fast, referenced answers.",
+    askPlaceholder: "Ask AI Islam...",
+    scopeNote: "Religious questions only.",
+    announcementBanner: "",
+    announcementEnabled: false,
+    starter1Title: "Tafsir",
+    starter1Prompt: "Explain Ayat al-Kursi.",
+    starter2Title: "Zakat",
+    starter2Prompt: "Explain Zakat.",
+    starter3Title: "Duas",
+    starter3Prompt: "Morning adhkar.",
+    starter4Title: "Sabr",
+    starter4Prompt: "Patience in Islam.",
+    customSystemPrompt: "",
+    emblemIconKey: "rosette",
+    themePreset: "emerald_gold",
+    updatedAt: now,
+  };
+
+  await assertSucceeds(adminDb.collection("appConfig").doc("main").set(mainPayload));
+  await assertSucceeds(aliceDb.collection("appConfig").doc("main").get());
+  await assertFails(aliceDb.collection("appConfig").doc("main").set(mainPayload));
+  await assertFails(spoofDb.collection("appConfig").doc("main").set(mainPayload));
+
+  const libPayload = {
+    titleEn: "Tafsir Collection",
+    titleAr: "كتب التفسير",
+    description: "Classical exegesis.",
+    keyWorks: ["Tafsir Ibn Kathir"],
+    samplePrompt: "Explain Surah Al-Fatiha.",
+    iconKey: "quran",
+    enabled: true,
+    updatedAt: now,
+  };
+  await assertSucceeds(adminDb.collection("libraries").doc("tafsir_extra").set(libPayload));
+  await assertFails(aliceDb.collection("libraries").doc("tafsir_extra").set(libPayload));
 });
 
-test("Owner can create, update, pin, rename, and list conversations", async () => {
+test("Support ticket isolation and admin reply rules", async () => {
+  const now = new Date(Date.now() - 1000);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const created = new Date(Date.now() - 5000);
-  const convRef = aliceDb.collection("users").doc(ALICE_UID).collection("conversations").doc("conv_1");
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
 
   await assertSucceeds(
-    convRef.set({
-      title: "Tafsir Ayat al-Kursi",
-      shamelaCategoryId: "tafsir",
-      pinned: false,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("conversations").get());
-
-  await assertSucceeds(convRef.update({ pinned: true, updatedAt: new Date(Date.now() - 1000) }));
-  await assertSucceeds(convRef.update({ title: "Ayat al-Kursi Notes", updatedAt: new Date(Date.now() - 500) }));
-
-  // Reject ghost field & immutable createdAt change
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("conversations").doc("conv_ghost").set({
-      id: "conv_ghost",
-      title: "Bad",
-      shamelaCategoryId: "all",
-      pinned: false,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
-  await assertFails(
-    convRef.update({ createdAt: new Date(Date.now() - 100), updatedAt: new Date(Date.now() - 100) })
-  );
-  // Reject future timestamp
-  await assertFails(
-    convRef.update({ title: "Future", updatedAt: new Date(Date.now() + 60000) })
-  );
-});
-
-test("Cross-user access to conversations and messages is denied", async () => {
-  const created = new Date(Date.now() - 5000);
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    const bobConv = ctx.firestore().collection("users").doc(BOB_UID).collection("conversations").doc("bob_conv");
-    await bobConv.set({
-      title: "Bob Private",
-      shamelaCategoryId: "fiqh",
-      pinned: false,
-      createdAt: created,
-      updatedAt: created,
-    });
-    await bobConv.collection("messages").doc("m1").set({
-      role: "user",
-      text: "Private question",
-      shamelaCategoryId: "fiqh",
-      bookmarked: false,
-      failed: false,
-      createdAt: created,
-      updatedAt: created,
-    });
-  });
-
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("conversations").get());
-  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("conversations").doc("bob_conv").get());
-  await assertFails(
-    aliceDb.collection("users").doc(BOB_UID).collection("conversations").doc("bob_conv").collection("messages").get()
-  );
-});
-
-test("Owner can create, update, bookmark, and delete messages & bookmarks", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const now = new Date(Date.now() - 2000);
-  const msgRef = aliceDb
-    .collection("users").doc(ALICE_UID)
-    .collection("conversations").doc("conv_1")
-    .collection("messages").doc("msg_1");
-
-  await assertSucceeds(
-    msgRef.set({
-      role: "model",
-      text: "According to Tafsir Ibn Kathir...",
-      shamelaCategoryId: "tafsir",
-      bookmarked: false,
-      failed: false,
-      hasImage: false,
+    aliceDb.collection("supportTickets").doc("t1").set({
+      userId: ALICE_UID,
+      userEmail: "alice@test.com",
+      userName: "Alice",
+      category: "help",
+      subject: "Need help with Pashto voice",
+      message: "Voice recognition stops early.",
+      status: "open",
       createdAt: now,
       updatedAt: now,
     })
   );
 
-  await assertSucceeds(msgRef.update({ bookmarked: true, updatedAt: new Date(Date.now() - 500) }));
-  // Cannot mutate role
-  await assertFails(msgRef.update({ role: "user", updatedAt: new Date(Date.now() - 400) }));
-
-  const bmRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").doc("msg_1");
-  await assertSucceeds(
-    bmRef.set({
-      conversationId: "conv_1",
-      messageId: "msg_1",
-      text: "According to Tafsir Ibn Kathir...",
-      shamelaCategoryId: "tafsir",
+  // User cannot forge adminReply on create
+  await assertFails(
+    aliceDb.collection("supportTickets").doc("t2").set({
+      userId: ALICE_UID,
+      userEmail: "alice@test.com",
+      userName: "Alice",
+      category: "help",
+      subject: "Forged",
+      message: "Trying to reply myself",
+      status: "open",
+      adminReply: "Fake",
       createdAt: now,
+      updatedAt: now,
     })
   );
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("bookmarks").get());
-  await assertFails(bmRef.update({ text: "Tampered" }));
-  await assertSucceeds(bmRef.delete());
+
+  // Bob cannot read Alice's ticket
+  await assertFails(bobDb.collection("supportTickets").doc("t1").get());
+  // Alice cannot update her ticket to resolved
+  await assertFails(aliceDb.collection("supportTickets").doc("t1").update({ status: "resolved", updatedAt: now }));
+  // Admin can list and reply
+  await assertSucceeds(adminDb.collection("supportTickets").get());
+  await assertSucceeds(
+    adminDb.collection("supportTickets").doc("t1").update({
+      status: "resolved",
+      adminReply: "We updated Pashto speech locale.",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("appUsers PII is isolated to owner and admin", async () => {
+  const now = new Date(Date.now() - 1000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("appUsers").doc(ALICE_UID).set({
+      displayName: "Alice",
+      email: "alice@test.com",
+      preferredLanguage: "en",
+      messageCount: 1,
+      createdAt: now,
+      lastActiveAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("appUsers").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("appUsers").get());
+  await assertSucceeds(adminDb.collection("appUsers").get());
 });

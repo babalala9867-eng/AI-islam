@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
@@ -75,14 +76,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.cloud.CloudMessage
+import com.example.data.cloud.RemoteBackgroundConfig
+import com.example.data.cloud.RemoteLibrary
 import com.example.domain.AppSettings
 import com.example.domain.LocalizedStrings
-import com.example.domain.ShamelaCatalog
+import com.example.ui.components.AppEmblem
 import com.example.ui.components.ComposerBar
 import com.example.ui.components.MessageBubble
 import com.example.ui.theme.AmiriFamily
+import com.example.util.ImageHelper
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +99,10 @@ fun ChatScreen(
     composerText: String,
     attachedImageUri: Uri?,
     activeCategoryId: String,
+    libraries: List<RemoteLibrary>,
+    emblemIconKey: String = "rosette",
+    backgroundConfig: RemoteBackgroundConfig = RemoteBackgroundConfig(),
+    announcementText: String = "",
     settings: AppSettings,
     strings: LocalizedStrings,
     isStreaming: Boolean,
@@ -127,7 +137,15 @@ fun ChatScreen(
     var showAttachSheet by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
-    val activeCategory = remember(activeCategoryId) { ShamelaCatalog.byId(activeCategoryId) }
+    val activeCategory = remember(activeCategoryId, libraries) {
+        libraries.firstOrNull { it.id == activeCategoryId }
+            ?: libraries.firstOrNull()
+            ?: RemoteLibrary(id = "all", titleEn = "All Shamela Sources", titleAr = "المكتبة الشاملة")
+    }
+    val bgBitmap = remember(backgroundConfig.imageDataBase64) {
+        ImageHelper.decodeBase64Bitmap(backgroundConfig.imageDataBase64)
+    }
+    val bgAlpha = backgroundConfig.opacity.toFloat().coerceIn(0f, 0.6f)
     val lastModelId = remember(messages) { messages.lastOrNull { it.role == "model" }?.id }
 
     val showScrollToBottom by remember {
@@ -293,45 +311,109 @@ fun ChatScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            if (messages.isEmpty()) {
-                WelcomeEmptyState(
-                    strings = strings,
-                    activeCategoryName = if (activeCategory.id == "all") strings.shamelaBadge else activeCategory.titleEn,
-                    onPromptClick = onSendPrompt,
-                    onOpenLibrary = onOpenShamelaLibrary,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 720.dp)
-                ) {
-                    itemsIndexed(
-                        items = messages,
-                        key = { _, item -> item.id }
-                    ) { _, msg ->
-                        val isStreamingThis = isStreaming && msg.id == streamingMessageId
-                        val textToShow = if (isStreamingThis) streamingText else msg.text
-                        MessageBubble(
-                            message = msg,
-                            localImageUriPreview = localImagePreviews[msg.id],
-                            displayText = textToShow,
-                            isStreamingThis = isStreamingThis,
-                            isSpeakingThis = speakingMessageId == msg.id,
-                            isLastModelMessage = msg.id == lastModelId,
-                            fontScale = settings.fontSize.scale,
-                            strings = strings,
-                            onCopy = onCopy,
-                            onSpeak = onSpeak,
-                            onToggleBookmark = onToggleBookmark,
-                            onShare = onShare,
-                            onRegenerate = onRegenerate
+            if (bgAlpha > 0f) {
+                when {
+                    backgroundConfig.imageUrl.startsWith("https://", ignoreCase = true) -> {
+                        AsyncImage(
+                            model = backgroundConfig.imageUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = bgAlpha,
+                            modifier = Modifier.fillMaxSize()
                         )
+                    }
+                    bgBitmap != null -> {
+                        Image(
+                            bitmap = bgBitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = bgAlpha,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (announcementText.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 680.dp)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("chat_announcement_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Campaign,
+                                contentDescription = "Announcement",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = announcementText,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (messages.isEmpty()) {
+                    WelcomeEmptyState(
+                        strings = strings,
+                        emblemIconKey = emblemIconKey,
+                        activeCategoryName = if (activeCategory.id == "all") strings.shamelaBadge else activeCategory.titleEn,
+                        onPromptClick = onSendPrompt,
+                        onOpenLibrary = onOpenShamelaLibrary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .widthIn(max = 720.dp)
+                    ) {
+                        itemsIndexed(
+                            items = messages,
+                            key = { _, item -> item.id }
+                        ) { _, msg ->
+                            val isStreamingThis = isStreaming && msg.id == streamingMessageId
+                            val textToShow = if (isStreamingThis) streamingText else msg.text
+                            MessageBubble(
+                                message = msg,
+                                localImageUriPreview = localImagePreviews[msg.id],
+                                displayText = textToShow,
+                                isStreamingThis = isStreamingThis,
+                                isSpeakingThis = speakingMessageId == msg.id,
+                                isLastModelMessage = msg.id == lastModelId,
+                                fontScale = settings.fontSize.scale,
+                                strings = strings,
+                                emblemIconKey = emblemIconKey,
+                                onCopy = onCopy,
+                                onSpeak = onSpeak,
+                                onToggleBookmark = onToggleBookmark,
+                                onShare = onShare,
+                                onRegenerate = onRegenerate
+                            )
+                        }
                     }
                 }
             }
@@ -444,7 +526,7 @@ fun ChatScreen(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                ShamelaCatalog.categories.forEach { cat ->
+                libraries.forEach { cat ->
                     val selected = cat.id == activeCategoryId
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -529,6 +611,7 @@ private fun AttachTile(
 @Composable
 private fun WelcomeEmptyState(
     strings: LocalizedStrings,
+    emblemIconKey: String,
     activeCategoryName: String,
     onPromptClick: (String) -> Unit,
     onOpenLibrary: () -> Unit,
@@ -546,14 +629,11 @@ private fun WelcomeEmptyState(
         verticalArrangement = Arrangement.Center,
         modifier = modifier.padding(horizontal = 20.dp)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_shamela_emblem_1797789308811),
-            contentDescription = "Al-Maktaba Al-Shamela emblem",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
-                .border(2.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f), CircleShape)
+        AppEmblem(
+            iconKey = emblemIconKey,
+            size = 84.dp,
+            borderWidth = 2.dp,
+            contentDescription = "${strings.shamelaBadge} emblem"
         )
 
         Spacer(modifier = Modifier.height(16.dp))

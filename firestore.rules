@@ -15,6 +15,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'kandaharisalab@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -54,6 +61,87 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidMainConfig(data) {
+      return data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 40 &&
+             data.shamelaBadge is string && data.shamelaBadge.size() <= 80 &&
+             data.welcomeTitle is string && data.welcomeTitle.size() <= 120 &&
+             data.welcomeSubtitle is string && data.welcomeSubtitle.size() <= 400 &&
+             data.askPlaceholder is string && data.askPlaceholder.size() <= 80 &&
+             data.scopeNote is string && data.scopeNote.size() <= 300 &&
+             (!('announcementBanner' in data) || (data.announcementBanner is string && data.announcementBanner.size() <= 300)) &&
+             data.announcementEnabled is bool &&
+             (!('starter1Title' in data) || (data.starter1Title is string && data.starter1Title.size() <= 80)) &&
+             (!('starter1Prompt' in data) || (data.starter1Prompt is string && data.starter1Prompt.size() <= 500)) &&
+             (!('starter2Title' in data) || (data.starter2Title is string && data.starter2Title.size() <= 80)) &&
+             (!('starter2Prompt' in data) || (data.starter2Prompt is string && data.starter2Prompt.size() <= 500)) &&
+             (!('starter3Title' in data) || (data.starter3Title is string && data.starter3Title.size() <= 80)) &&
+             (!('starter3Prompt' in data) || (data.starter3Prompt is string && data.starter3Prompt.size() <= 500)) &&
+             (!('starter4Title' in data) || (data.starter4Title is string && data.starter4Title.size() <= 80)) &&
+             (!('starter4Prompt' in data) || (data.starter4Prompt is string && data.starter4Prompt.size() <= 500)) &&
+             (!('customSystemPrompt' in data) || (data.customSystemPrompt is string && data.customSystemPrompt.size() <= 2000)) &&
+             data.emblemIconKey is string && data.emblemIconKey in ['rosette', 'crescent', 'book', 'mosque', 'spark'] &&
+             data.themePreset is string && data.themePreset in ['emerald_gold', 'royal_navy', 'desert_amber', 'slate_teal', 'burgundy_gold'] &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBackgroundConfig(data) {
+      return (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('imageDataBase64' in data) || (data.imageDataBase64 is string && data.imageDataBase64.size() <= 450000)) &&
+             (data.opacity is number) && data.opacity >= 0 && data.opacity <= 0.6 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLanguage(data) {
+      return data.code is string && data.code.size() >= 2 && data.code.size() <= 12 &&
+             data.englishName is string && data.englishName.size() >= 1 && data.englishName.size() <= 60 &&
+             data.nativeName is string && data.nativeName.size() >= 1 && data.nativeName.size() <= 60 &&
+             data.bcp47 is string && data.bcp47.size() >= 2 && data.bcp47.size() <= 16 &&
+             data.rtl is bool &&
+             data.enabled is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLibrary(data) {
+      return data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 80 &&
+             data.titleAr is string && data.titleAr.size() <= 100 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.keyWorks is list && data.keyWorks.size() <= 20 &&
+             (data.keyWorks.size() == 0 || data.keyWorks[0] is string) &&
+             data.samplePrompt is string && data.samplePrompt.size() <= 400 &&
+             data.iconKey is string && data.iconKey in ['book', 'quran', 'hadith', 'fiqh', 'star', 'history', 'dua', 'arabic'] &&
+             data.enabled is bool &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppUser(data) {
+      return data.displayName is string && data.displayName.size() <= 100 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 12 &&
+             data.messageCount is int && data.messageCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.lastActiveAt is timestamp && data.lastActiveAt <= request.time;
+    }
+
+    function isValidSupportTicket(data) {
+      return isValidId(data.userId) &&
+             data.userEmail is string && data.userEmail.size() <= 160 &&
+             data.userName is string && data.userName.size() <= 100 &&
+             data.category is string && data.category in ['help', 'bug', 'library', 'translation', 'other'] &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 3000 &&
+             data.status is string && data.status in ['open', 'resolved'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 3000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Optional trusted admins collection (read own doc only, never client-writable)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list, write: if false;
+    }
+
+    // User-private chats, messages, and bookmarks
     match /users/{userId}/conversations/{convId} {
       allow list: if isOwner(userId);
       allow get: if isOwner(userId) && isValidId(convId);
@@ -116,6 +204,78 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+
+    // Live remote config: readable by signed-in users, writable ONLY by Admin
+    match /appConfig/main {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidMainConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /appConfig/background {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidBackgroundConfig(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Dynamic languages managed by Admin
+    match /languages/{langCode} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(langCode) && isValidLanguage(incoming());
+      allow update: if isAdmin() && isValidId(langCode) && isValidLanguage(incoming());
+      allow delete: if isAdmin() && isValidId(langCode);
+    }
+
+    // Dynamic libraries / Maktabas managed by Admin
+    match /libraries/{libraryId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(libraryId) && isValidLibrary(incoming());
+      allow update: if isAdmin() && isValidId(libraryId) && isValidLibrary(incoming());
+      allow delete: if isAdmin() && isValidId(libraryId);
+    }
+
+    // Registered users (PII strictly isolated to owner or Admin)
+    match /appUsers/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['displayName', 'email', 'preferredLanguage', 'messageCount', 'createdAt', 'lastActiveAt']) &&
+                       incoming().keys().hasOnly(['displayName', 'email', 'preferredLanguage', 'messageCount', 'createdAt', 'lastActiveAt']) &&
+                       isValidAppUser(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidAppUser(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredLanguage', 'messageCount', 'lastActiveAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Support / problem reports between users and Admin
+    match /supportTickets/{ticketId} {
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+
+      allow create: if isSignedIn() &&
+                       isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       !('adminReply' in incoming()) &&
+                       incoming().keys().hasAll(['userId', 'userEmail', 'userName', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userEmail', 'userName', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSupportTicket(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+
+      allow delete: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
     }
   }
 }

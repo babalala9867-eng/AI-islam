@@ -23,12 +23,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
@@ -69,11 +71,16 @@ fun ChatDrawerContent(
     activeConversationId: String?,
     searchQuery: String,
     strings: LocalizedStrings,
+    emblemIconKey: String = "rosette",
+    isAdmin: Boolean = false,
+    openTicketsCount: Int = 0,
     onSearchChange: (String) -> Unit,
     onNewChat: () -> Unit,
     onOpenConversation: (String) -> Unit,
     onOpenShamelaLibrary: () -> Unit,
     onOpenBookmarks: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenAdminPanel: () -> Unit,
     onOpenSettings: () -> Unit,
     onTogglePin: (CloudConversation) -> Unit,
     onRename: (String, String) -> Unit,
@@ -103,14 +110,10 @@ fun ChatDrawerContent(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 8.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_shamela_emblem_1797789308811),
-                    contentDescription = "AI Islam logo",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f), CircleShape)
+                AppEmblem(
+                    iconKey = emblemIconKey,
+                    size = 38.dp,
+                    contentDescription = "${strings.appTitle} logo"
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -270,6 +273,21 @@ fun ChatDrawerContent(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
+            if (isAdmin) {
+                DrawerActionRow(
+                    icon = Icons.Outlined.AdminPanelSettings,
+                    label = if (openTicketsCount > 0) "Admin Panel ($openTicketsCount)" else "Admin Panel",
+                    tag = "drawer_admin_button",
+                    highlight = true,
+                    onClick = onOpenAdminPanel
+                )
+            }
+            DrawerActionRow(
+                icon = Icons.Outlined.SupportAgent,
+                label = "Help & Support",
+                tag = "drawer_support_button",
+                onClick = onOpenSupport
+            )
             DrawerActionRow(
                 icon = Icons.Outlined.Settings,
                 label = strings.settings,
@@ -315,6 +333,7 @@ private fun DrawerActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tag: String,
+    highlight: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -330,13 +349,15 @@ private fun DrawerActionRow(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(21.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
     }
 }

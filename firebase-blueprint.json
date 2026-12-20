@@ -5,28 +5,11 @@
       "description": "A user's Islamic chat conversation anchored in Al-Maktaba Al-Shamela.",
       "type": "object",
       "properties": {
-        "title": {
-          "type": "string",
-          "description": "Short display title for the conversation (1-120 chars)."
-        },
-        "shamelaCategoryId": {
-          "type": "string",
-          "description": "Active Al-Maktaba Al-Shamela category identifier."
-        },
-        "pinned": {
-          "type": "boolean",
-          "description": "Whether the conversation is pinned to the top of the drawer."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
-        }
+        "title": { "type": "string" },
+        "shamelaCategoryId": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "shamelaCategoryId", "pinned", "createdAt", "updatedAt"]
     },
@@ -35,41 +18,14 @@
       "description": "A single user or AI Islam message inside a conversation.",
       "type": "object",
       "properties": {
-        "role": {
-          "type": "string",
-          "enum": ["user", "model"],
-          "description": "Message author role."
-        },
-        "text": {
-          "type": "string",
-          "description": "Markdown or plain text message body (0-50000 chars)."
-        },
-        "shamelaCategoryId": {
-          "type": "string",
-          "description": "Active Al-Maktaba Al-Shamela category identifier."
-        },
-        "bookmarked": {
-          "type": "boolean",
-          "description": "Whether the user bookmarked this message."
-        },
-        "failed": {
-          "type": "boolean",
-          "description": "Whether generation returned an error message."
-        },
-        "hasImage": {
-          "type": "boolean",
-          "description": "Optional flag indicating the user attached an image."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
-        }
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "shamelaCategoryId": { "type": "string" },
+        "bookmarked": { "type": "boolean" },
+        "failed": { "type": "boolean" },
+        "hasImage": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["role", "text", "shamelaCategoryId", "bookmarked", "failed", "createdAt", "updatedAt"]
     },
@@ -78,29 +34,116 @@
       "description": "Saved beneficial Islamic answer mirrored for fast single-collection lookup.",
       "type": "object",
       "properties": {
-        "conversationId": {
-          "type": "string",
-          "description": "Parent conversation document ID."
-        },
-        "messageId": {
-          "type": "string",
-          "description": "Original message document ID."
-        },
-        "text": {
-          "type": "string",
-          "description": "Saved answer text (1-50000 chars)."
-        },
-        "shamelaCategoryId": {
-          "type": "string",
-          "description": "Al-Maktaba Al-Shamela category identifier."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp set via FieldValue.serverTimestamp()."
-        }
+        "conversationId": { "type": "string" },
+        "messageId": { "type": "string" },
+        "text": { "type": "string" },
+        "shamelaCategoryId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["conversationId", "messageId", "text", "shamelaCategoryId", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Admin-managed live texts, icon emblem style, theme preset, starter prompts, announcement, and AI guidance.",
+      "type": "object",
+      "properties": {
+        "appTitle": { "type": "string" },
+        "shamelaBadge": { "type": "string" },
+        "welcomeTitle": { "type": "string" },
+        "welcomeSubtitle": { "type": "string" },
+        "askPlaceholder": { "type": "string" },
+        "scopeNote": { "type": "string" },
+        "announcementBanner": { "type": "string" },
+        "announcementEnabled": { "type": "boolean" },
+        "starter1Title": { "type": "string" },
+        "starter1Prompt": { "type": "string" },
+        "starter2Title": { "type": "string" },
+        "starter2Prompt": { "type": "string" },
+        "starter3Title": { "type": "string" },
+        "starter3Prompt": { "type": "string" },
+        "starter4Title": { "type": "string" },
+        "starter4Prompt": { "type": "string" },
+        "customSystemPrompt": { "type": "string" },
+        "emblemIconKey": { "type": "string" },
+        "themePreset": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appTitle", "shamelaBadge", "welcomeTitle", "welcomeSubtitle", "askPlaceholder", "scopeNote", "announcementEnabled", "emblemIconKey", "themePreset", "updatedAt"]
+    },
+    "BackgroundConfig": {
+      "title": "BackgroundConfig",
+      "description": "Admin-managed chat background image URL or compressed base64 JPEG.",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string" },
+        "imageDataBase64": { "type": "string" },
+        "opacity": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["opacity", "updatedAt"]
+    },
+    "RemoteLanguage": {
+      "title": "RemoteLanguage",
+      "description": "Admin-managed supported language entry.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "englishName": { "type": "string" },
+        "nativeName": { "type": "string" },
+        "bcp47": { "type": "string" },
+        "rtl": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "englishName", "nativeName", "bcp47", "rtl", "enabled", "updatedAt"]
+    },
+    "RemoteLibrary": {
+      "title": "RemoteLibrary",
+      "description": "Admin-managed Maktaba / Islamic library collection.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "description": { "type": "string" },
+        "keyWorks": { "type": "array" },
+        "samplePrompt": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleAr", "description", "keyWorks", "samplePrompt", "iconKey", "enabled", "updatedAt"]
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Registered user profile & lightweight usage metrics visible to owner and Admin.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "email", "preferredLanguage", "messageCount", "createdAt", "lastActiveAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User help request or problem report sent to Admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "userName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -115,6 +158,26 @@
     "/users/{userId}/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/Bookmark" },
       "description": "Saved beneficial Islamic answers for the signed-in user."
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global live app configuration (`main` and `background`)."
+    },
+    "/languages/{langCode}": {
+      "schema": { "$ref": "#/entities/RemoteLanguage" },
+      "description": "Dynamic list of enabled/custom languages managed by Admin."
+    },
+    "/libraries/{libraryId}": {
+      "schema": { "$ref": "#/entities/RemoteLibrary" },
+      "description": "Dynamic list of Islamic libraries / Maktabas managed by Admin."
+    },
+    "/appUsers/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Registered user analytics visible only to owner and Admin."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Support messages and problem reports between users and Admin."
     }
   }
 }
