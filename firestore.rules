@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidConversation(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.shamelaCategoryId is string && data.shamelaCategoryId.size() >= 1 && data.shamelaCategoryId.size() <= 40 &&
+             data.pinned is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(data) {
+      return (data.role == 'user' || data.role == 'model') &&
+             data.text is string && data.text.size() <= 50000 &&
+             data.shamelaCategoryId is string && data.shamelaCategoryId.size() >= 1 && data.shamelaCategoryId.size() <= 40 &&
+             data.bookmarked is bool &&
+             data.failed is bool &&
+             (!('hasImage' in data) || data.hasImage is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBookmark(data) {
+      return isValidId(data.conversationId) &&
+             isValidId(data.messageId) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 50000 &&
+             data.shamelaCategoryId is string && data.shamelaCategoryId.size() >= 1 && data.shamelaCategoryId.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/conversations/{convId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(convId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(convId) &&
+                       incoming().keys().hasAll(['title', 'shamelaCategoryId', 'pinned', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'shamelaCategoryId', 'pinned', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(convId) &&
+                       isValidConversation(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shamelaCategoryId', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(convId);
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(convId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(convId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['role', 'text', 'shamelaCategoryId', 'bookmarked', 'failed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['role', 'text', 'shamelaCategoryId', 'bookmarked', 'failed', 'hasImage', 'createdAt', 'updatedAt']) &&
+                         isValidMessage(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(convId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().role == existing().role &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['text', 'failed', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(convId) && isValidId(messageId);
+      }
+    }
+
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(bookmarkId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(bookmarkId) &&
+                       incoming().keys().hasAll(['conversationId', 'messageId', 'text', 'shamelaCategoryId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['conversationId', 'messageId', 'text', 'shamelaCategoryId', 'createdAt']) &&
+                       isValidBookmark(incoming());
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(bookmarkId);
+    }
+  }
+}

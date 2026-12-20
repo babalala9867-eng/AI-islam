@@ -1,0 +1,120 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A user's Islamic chat conversation anchored in Al-Maktaba Al-Shamela.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short display title for the conversation (1-120 chars)."
+        },
+        "shamelaCategoryId": {
+          "type": "string",
+          "description": "Active Al-Maktaba Al-Shamela category identifier."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the conversation is pinned to the top of the drawer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": ["title", "shamelaCategoryId", "pinned", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single user or AI Islam message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Message author role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Markdown or plain text message body (0-50000 chars)."
+        },
+        "shamelaCategoryId": {
+          "type": "string",
+          "description": "Active Al-Maktaba Al-Shamela category identifier."
+        },
+        "bookmarked": {
+          "type": "boolean",
+          "description": "Whether the user bookmarked this message."
+        },
+        "failed": {
+          "type": "boolean",
+          "description": "Whether generation returned an error message."
+        },
+        "hasImage": {
+          "type": "boolean",
+          "description": "Optional flag indicating the user attached an image."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": ["role", "text", "shamelaCategoryId", "bookmarked", "failed", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved beneficial Islamic answer mirrored for fast single-collection lookup.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "description": "Parent conversation document ID."
+        },
+        "messageId": {
+          "type": "string",
+          "description": "Original message document ID."
+        },
+        "text": {
+          "type": "string",
+          "description": "Saved answer text (1-50000 chars)."
+        },
+        "shamelaCategoryId": {
+          "type": "string",
+          "description": "Al-Maktaba Al-Shamela category identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["conversationId", "messageId", "text", "shamelaCategoryId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-isolated AI Islam chat conversations."
+    },
+    "/users/{userId}/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Ordered message turns within a user's conversation."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Saved beneficial Islamic answers for the signed-in user."
+    }
+  }
+}
