@@ -74,7 +74,9 @@ import com.example.ui.components.AppEmblem
 import com.example.ui.components.EMBLEM_ICON_OPTIONS
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import com.example.BuildConfig
 import com.example.data.ai.AppCheckDiagnostic
+import com.example.data.ai.activeDebugToken
 import com.example.ui.components.THEME_PRESET_OPTIONS
 import com.example.ui.theme.themePreviewColor
 import com.example.util.ImageHelper
@@ -241,6 +243,37 @@ fun AdminOverviewTab(
                                 modifier = Modifier.height(48.dp)
                             ) {
                                 Text("Copy SHA-256")
+                            }
+                        }
+                    }
+
+                    val currentDebugToken = if (BuildConfig.DEBUG) {
+                        appCheckDiagnostic?.debugToken ?: activeDebugToken
+                    } else {
+                        null
+                    }
+                    if (!currentDebugToken.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Debug: $currentDebugToken",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(currentDebugToken))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(48.dp).testTag("admin_copy_debug_token_button")
+                            ) {
+                                Text("Copy Token")
                             }
                         }
                     }

@@ -12,14 +12,13 @@ import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
+import java.util.UUID
 
 private const val TAG = "AppCheckInit"
 
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
-private const val HARNESS_PREFS_NAME = "app_check_harness_state"
-private const val HARNESS_INJECTED_KEY = "token_injected_from_intent"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 data class AppCheckDiagnostic(
@@ -29,11 +28,16 @@ data class AppCheckDiagnostic(
     val sha1: String,
     val sha256: String,
     val packageName: String,
-    val projectId: String
+    val projectId: String,
+    val debugToken: String? = null
 )
 
 @Volatile
 var activeAppCheckProvider: String = "Not initialized"
+    private set
+
+@Volatile
+var activeDebugToken: String? = null
     private set
 
 fun configureAppCheck(context: Context, intent: Intent?) {
@@ -46,46 +50,40 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         appCheck.setTokenAutoRefreshEnabled(true)
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
-            val harnessPrefs = context.getSharedPreferences(HARNESS_PREFS_NAME, Context.MODE_PRIVATE)
+            val persistenceKey = FirebaseApp.getInstance().persistenceKey
+            val prefs = context.getSharedPreferences(
+                "$DEBUG_STORE_PREFIX$persistenceKey",
+                Context.MODE_PRIVATE
+            )
+            val intentToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.takeIf { it.isNotBlank() }
 
-            if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
-                    "$DEBUG_STORE_PREFIX$persistenceKey",
-                    Context.MODE_PRIVATE
-                )
-                // Must use commit() synchronously before DebugAppCheckProviderFactory reads it.
-                prefs.edit()
-                    .putString(DEBUG_SECRET_KEY, debugToken)
-                    .commit()
-                harnessPrefs.edit()
-                    .putBoolean(HARNESS_INJECTED_KEY, true)
-                    .commit()
-                appCheck.installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                activeAppCheckProvider = "Debug (Injected)"
-                Log.d(TAG, "App Check debug secret injected and DebugAppCheckProviderFactory installed.")
-            } else if (harnessPrefs.getBoolean(HARNESS_INJECTED_KEY, false)) {
-                appCheck.installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
-                activeAppCheckProvider = "Debug (Saved)"
-                Log.d(TAG, "Reusing previously injected App Check debug token.")
-            } else {
-                // Sideloaded debug APK on a real phone has no injected debug token;
-                // use reCAPTCHA Enterprise so Firebase AI Logic verifies the real app.
-                val installedRecaptcha = installRecaptchaProvider(context, appCheck)
-                if (!installedRecaptcha) {
-                    appCheck.installAppCheckProviderFactory(
-                        DebugAppCheckProviderFactory.getInstance()
-                    )
-                    activeAppCheckProvider = "Debug (Local Fallback)"
-                    Log.w(TAG, "No debug token or reCAPTCHA key found; falling back to DebugAppCheckProviderFactory.")
+            val resolvedToken = when {
+                intentToken != null -> {
+                    // Must use commit() synchronously before DebugAppCheckProviderFactory reads it.
+                    prefs.edit().putString(DEBUG_SECRET_KEY, intentToken).commit()
+                    activeAppCheckProvider = "Debug (AI Studio)"
+                    intentToken
+                }
+                else -> {
+                    val existing = prefs.getString(DEBUG_SECRET_KEY, null)?.takeIf { it.isNotBlank() }
+                    if (existing != null) {
+                        activeAppCheckProvider = "Debug Token"
+                        existing
+                    } else {
+                        val generated = UUID.randomUUID().toString()
+                        prefs.edit().putString(DEBUG_SECRET_KEY, generated).commit()
+                        activeAppCheckProvider = "Debug Token"
+                        generated
+                    }
                 }
             }
+            activeDebugToken = resolvedToken
+            appCheck.installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+            Log.d(TAG, "DebugAppCheckProviderFactory installed ($activeAppCheckProvider).")
         } else {
+            activeDebugToken = null
             installRecaptchaProvider(context, appCheck)
         }
     } catch (e: Exception) {
@@ -127,7 +125,7 @@ suspend fun runAppCheckDiagnostic(context: Context): AppCheckDiagnostic {
         "unknown"
     }
     return try {
-        val token = FirebaseAppCheck.getInstance().getAppCheckToken(true).await()
+        val token = FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
         val ok = token.token.isNotBlank()
         AppCheckDiagnostic(
             provider = activeAppCheckProvider,
@@ -136,7 +134,8 @@ suspend fun runAppCheckDiagnostic(context: Context): AppCheckDiagnostic {
             sha1 = sha1,
             sha256 = sha256,
             packageName = context.packageName,
-            projectId = projectId
+            projectId = projectId,
+            debugToken = if (BuildConfig.DEBUG) activeDebugToken else null
         )
     } catch (e: Exception) {
         val msg = e.localizedMessage ?: e.javaClass.simpleName
@@ -148,7 +147,8 @@ suspend fun runAppCheckDiagnostic(context: Context): AppCheckDiagnostic {
             sha1 = sha1,
             sha256 = sha256,
             packageName = context.packageName,
-            projectId = projectId
+            projectId = projectId,
+            debugToken = if (BuildConfig.DEBUG) activeDebugToken else null
         )
     }
 }

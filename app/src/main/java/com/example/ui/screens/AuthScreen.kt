@@ -49,7 +49,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.ai.activeDebugToken
 import com.example.data.auth.attemptAutoSignIn
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.ui.theme.AmiriFamily
@@ -160,6 +168,9 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(26.dp))
 
                 if (!errorMessage.isNullOrBlank()) {
+                    val err = errorMessage.orEmpty()
+                    val debugToken = if (BuildConfig.DEBUG) activeDebugToken else null
+                    val showDebugToken = debugToken != null && err.contains("App Check", ignoreCase = true)
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(12.dp),
@@ -167,12 +178,39 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .padding(bottom = 14.dp)
                     ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(12.dp)
-                        )
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            if (showDebugToken) {
+                                Text(
+                                    text = "Debug Token: $debugToken",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
+                                        Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("copy_debug_token_auth_button")
+                                ) {
+                                    Text("Copy Debug Token")
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.AppCheckDiagnostic
 import com.example.data.ai.ShamelaAiService
+import com.example.data.ai.activeAppCheckProvider
 import com.example.data.ai.runAppCheckDiagnostic
 import com.example.data.cloud.AdminRepository
 import com.example.data.cloud.AppUserRecord
@@ -670,9 +671,7 @@ class MainViewModel(
                 Log.e(TAG, "AI generation failed", e)
                 val baseErr = e.localizedMessage ?: "Unable to reach AI Islam. Please try again."
                 val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
-                    val diag = runAppCheckDiagnostic(application)
-                    _appCheckDiagnostic.value = diag
-                    "$baseErr\nProvider: ${diag.provider} • ${diag.detail}"
+                    "$baseErr\nProvider: $activeAppCheckProvider. Please wait a few minutes before retrying."
                 } else {
                     baseErr
                 }
@@ -927,9 +926,7 @@ class MainViewModel(
                 Log.e(TAG, "Voice call AI error", e)
                 val baseErr = e.localizedMessage ?: "Voice response failed."
                 val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
-                    val diag = runAppCheckDiagnostic(application)
-                    _appCheckDiagnostic.value = diag
-                    "$baseErr\nProvider: ${diag.provider} • ${diag.detail}"
+                    "$baseErr\nProvider: $activeAppCheckProvider. Please wait a few minutes before retrying."
                 } else {
                     baseErr
                 }
