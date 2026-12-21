@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.ai.AppCheckDiagnostic
 import com.example.data.cloud.AppUserRecord
 import com.example.data.cloud.RemoteAppConfig
 import com.example.data.cloud.RemoteBackgroundConfig
@@ -64,6 +65,9 @@ fun AdminPanelScreen(
     tickets: List<SupportTicket>,
     isSaving: Boolean,
     statusMessage: String?,
+    appCheckDiagnostic: AppCheckDiagnostic? = null,
+    isCheckingAppCheck: Boolean = false,
+    onRunAppCheckCheck: () -> Unit = {},
     onClearStatus: () -> Unit,
     onBack: () -> Unit,
     onSaveConfig: (RemoteAppConfig) -> Unit,
@@ -204,7 +208,13 @@ fun AdminPanelScreen(
                 }
 
                 when (selectedTab) {
-                    0 -> AdminOverviewTab(users = users, tickets = tickets)
+                    0 -> AdminOverviewTab(
+                        users = users,
+                        tickets = tickets,
+                        appCheckDiagnostic = appCheckDiagnostic,
+                        isCheckingAppCheck = isCheckingAppCheck,
+                        onRunAppCheckCheck = onRunAppCheckCheck
+                    )
                     1 -> AdminTextsTab(
                         config = remoteConfig,
                         isSaving = isSaving,

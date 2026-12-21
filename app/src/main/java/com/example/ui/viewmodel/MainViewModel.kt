@@ -5,7 +5,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.AppCheckDiagnostic
 import com.example.data.ai.ShamelaAiService
+import com.example.data.ai.runAppCheckDiagnostic
 import com.example.data.cloud.AdminRepository
 import com.example.data.cloud.AppUserRecord
 import com.example.data.cloud.CloudBookmark
@@ -373,6 +375,20 @@ class MainViewModel(
     private val _isAdminSaving = MutableStateFlow(false)
     val isAdminSaving: StateFlow<Boolean> = _isAdminSaving.asStateFlow()
 
+    private val _appCheckDiagnostic = MutableStateFlow<AppCheckDiagnostic?>(null)
+    val appCheckDiagnostic: StateFlow<AppCheckDiagnostic?> = _appCheckDiagnostic.asStateFlow()
+
+    private val _isCheckingAppCheck = MutableStateFlow(false)
+    val isCheckingAppCheck: StateFlow<Boolean> = _isCheckingAppCheck.asStateFlow()
+
+    fun runAppCheckCheck() {
+        viewModelScope.launch {
+            _isCheckingAppCheck.value = true
+            _appCheckDiagnostic.value = runAppCheckDiagnostic(application)
+            _isCheckingAppCheck.value = false
+        }
+    }
+
     init {
         viewModelScope.launch {
             adminRepo.recordUserHeartbeat(settings.value.languageCode)
@@ -652,11 +668,15 @@ class MainViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI generation failed", e)
-                handleGenerationError(
-                    currentConvId,
-                    placeholderId,
-                    e.localizedMessage ?: "Unable to reach AI Islam. Please try again."
-                )
+                val baseErr = e.localizedMessage ?: "Unable to reach AI Islam. Please try again."
+                val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
+                    val diag = runAppCheckDiagnostic(application)
+                    _appCheckDiagnostic.value = diag
+                    "$baseErr\nProvider: ${diag.provider} • ${diag.detail}"
+                } else {
+                    baseErr
+                }
+                handleGenerationError(currentConvId, placeholderId, finalErr)
             } finally {
                 _isStreaming.value = false
                 _streamingMessageId.value = null
@@ -905,7 +925,15 @@ class MainViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Voice call AI error", e)
-                _voiceCallError.value = e.localizedMessage ?: "Voice response failed."
+                val baseErr = e.localizedMessage ?: "Voice response failed."
+                val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
+                    val diag = runAppCheckDiagnostic(application)
+                    _appCheckDiagnostic.value = diag
+                    "$baseErr\nProvider: ${diag.provider} • ${diag.detail}"
+                } else {
+                    baseErr
+                }
+                _voiceCallError.value = finalErr
                 _voiceCallPhase.value = VoiceCallPhase.ERROR
             }
         }

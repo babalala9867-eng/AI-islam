@@ -180,6 +180,8 @@ private fun AiIslamRootApp(
     val adminSupportTickets by vm.adminSupportTickets.collectAsStateWithLifecycle()
     val adminStatusMessage by vm.adminStatusMessage.collectAsStateWithLifecycle()
     val isAdminSaving by vm.isAdminSaving.collectAsStateWithLifecycle()
+    val appCheckDiagnostic by vm.appCheckDiagnostic.collectAsStateWithLifecycle()
+    val isCheckingAppCheck by vm.isCheckingAppCheck.collectAsStateWithLifecycle()
 
     val openTicketsCount = remember(adminSupportTickets) {
         adminSupportTickets.count { it.status == "open" }
@@ -485,6 +487,9 @@ private fun AiIslamRootApp(
                     tickets = adminSupportTickets,
                     isSaving = isAdminSaving,
                     statusMessage = adminStatusMessage,
+                    appCheckDiagnostic = appCheckDiagnostic,
+                    isCheckingAppCheck = isCheckingAppCheck,
+                    onRunAppCheckCheck = vm::runAppCheckCheck,
                     onClearStatus = vm::clearAdminStatus,
                     onBack = { vm.navigateTo(AppScreen.CHAT) },
                     onSaveConfig = vm::saveRemoteMainConfig,

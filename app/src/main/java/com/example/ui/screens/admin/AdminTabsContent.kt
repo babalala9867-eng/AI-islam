@@ -72,6 +72,9 @@ import com.example.data.cloud.RemoteBackgroundConfig
 import com.example.data.cloud.SupportTicket
 import com.example.ui.components.AppEmblem
 import com.example.ui.components.EMBLEM_ICON_OPTIONS
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.example.data.ai.AppCheckDiagnostic
 import com.example.ui.components.THEME_PRESET_OPTIONS
 import com.example.ui.theme.themePreviewColor
 import com.example.util.ImageHelper
@@ -81,8 +84,12 @@ import java.util.Locale
 @Composable
 fun AdminOverviewTab(
     users: List<AppUserRecord>,
-    tickets: List<SupportTicket>
+    tickets: List<SupportTicket>,
+    appCheckDiagnostic: AppCheckDiagnostic? = null,
+    isCheckingAppCheck: Boolean = false,
+    onRunAppCheckCheck: () -> Unit = {}
 ) {
+    val clipboardManager = LocalClipboardManager.current
     var search by remember { mutableStateOf("") }
     val nowSec = remember { System.currentTimeMillis() / 1000L }
     val active24h = remember(users, nowSec) {
@@ -141,6 +148,103 @@ fun AdminOverviewTab(
                     icon = Icons.Outlined.SupportAgent,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Firebase App Check & Play Store",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                appCheckDiagnostic?.let { "Provider: ${it.provider}" }
+                                    ?: "Verify token & signing SHA-256",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onRunAppCheckCheck,
+                            enabled = !isCheckingAppCheck,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp).testTag("admin_appcheck_test_button")
+                        ) {
+                            if (isCheckingAppCheck) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Test")
+                            }
+                        }
+                    }
+
+                    appCheckDiagnostic?.let { diag ->
+                        Surface(
+                            color = if (diag.tokenValid) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = diag.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (diag.tokenValid) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                },
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                        Text(
+                            text = "Project: ${diag.projectId}\nPackage: ${diag.packageName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SHA-256: ${diag.sha256.take(29)}...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(diag.sha256))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Copy SHA-256")
+                            }
+                        }
+                    }
+                }
             }
         }
 
