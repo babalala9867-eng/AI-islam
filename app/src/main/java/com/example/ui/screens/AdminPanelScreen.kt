@@ -46,6 +46,8 @@ import com.example.data.cloud.RemoteBackgroundConfig
 import com.example.data.cloud.RemoteLanguage
 import com.example.data.cloud.RemoteLibrary
 import com.example.data.cloud.SupportTicket
+import com.example.data.local.DirectApiConfig
+import com.example.ui.screens.admin.AdminApiKeyTab
 import com.example.ui.screens.admin.AdminAppearanceTab
 import com.example.ui.screens.admin.AdminLanguagesTab
 import com.example.ui.screens.admin.AdminLibrariesTab
@@ -68,6 +70,13 @@ fun AdminPanelScreen(
     appCheckDiagnostic: AppCheckDiagnostic? = null,
     isCheckingAppCheck: Boolean = false,
     onRunAppCheckCheck: () -> Unit = {},
+    directApiConfig: DirectApiConfig = DirectApiConfig(),
+    isTestingApiKey: Boolean = false,
+    apiKeyTestResult: Pair<Boolean, String>? = null,
+    onClearApiKeyTestResult: () -> Unit = {},
+    onSaveDirectApiConfig: (Boolean, String, String) -> Unit = { _, _, _ -> },
+    onTestDirectApiKey: (String, String) -> Unit = { _, _ -> },
+    onClearDirectApiKey: () -> Unit = {},
     onClearStatus: () -> Unit,
     onBack: () -> Unit,
     onSaveConfig: (RemoteAppConfig) -> Unit,
@@ -98,6 +107,7 @@ fun AdminPanelScreen(
     val tabs = remember(openCount) {
         listOf(
             "Overview",
+            "API Key",
             "Texts & AI",
             "Look & BG",
             "Languages",
@@ -215,12 +225,21 @@ fun AdminPanelScreen(
                         isCheckingAppCheck = isCheckingAppCheck,
                         onRunAppCheckCheck = onRunAppCheckCheck
                     )
-                    1 -> AdminTextsTab(
+                    1 -> AdminApiKeyTab(
+                        config = directApiConfig,
+                        isTesting = isTestingApiKey,
+                        testResult = apiKeyTestResult,
+                        onClearTestResult = onClearApiKeyTestResult,
+                        onSaveConfig = onSaveDirectApiConfig,
+                        onTestKey = onTestDirectApiKey,
+                        onClearKey = onClearDirectApiKey
+                    )
+                    2 -> AdminTextsTab(
                         config = remoteConfig,
                         isSaving = isSaving,
                         onSaveConfig = onSaveConfig
                     )
-                    2 -> AdminAppearanceTab(
+                    3 -> AdminAppearanceTab(
                         config = remoteConfig,
                         background = remoteBackground,
                         isSaving = isSaving,
@@ -229,13 +248,13 @@ fun AdminPanelScreen(
                         onSaveBackgroundSettings = onSaveBackgroundSettings,
                         onClearBackground = onClearBackground
                     )
-                    3 -> AdminLanguagesTab(
+                    4 -> AdminLanguagesTab(
                         languages = languages,
                         onSaveLanguage = onSaveLanguage,
                         onDeleteLanguage = onDeleteLanguage,
                         onSeedDefaults = onSeedDefaultLanguages
                     )
-                    4 -> AdminLibrariesTab(
+                    5 -> AdminLibrariesTab(
                         libraries = libraries,
                         onSaveLibrary = onSaveLibrary,
                         onDeleteLibrary = onDeleteLibrary,

@@ -182,6 +182,9 @@ private fun AiIslamRootApp(
     val isAdminSaving by vm.isAdminSaving.collectAsStateWithLifecycle()
     val appCheckDiagnostic by vm.appCheckDiagnostic.collectAsStateWithLifecycle()
     val isCheckingAppCheck by vm.isCheckingAppCheck.collectAsStateWithLifecycle()
+    val directApiConfig by vm.directApiConfig.collectAsStateWithLifecycle()
+    val isTestingApiKey by vm.isTestingApiKey.collectAsStateWithLifecycle()
+    val apiKeyTestResult by vm.apiKeyTestResult.collectAsStateWithLifecycle()
 
     val openTicketsCount = remember(adminSupportTickets) {
         adminSupportTickets.count { it.status == "open" }
@@ -490,6 +493,13 @@ private fun AiIslamRootApp(
                     appCheckDiagnostic = appCheckDiagnostic,
                     isCheckingAppCheck = isCheckingAppCheck,
                     onRunAppCheckCheck = vm::runAppCheckCheck,
+                    directApiConfig = directApiConfig,
+                    isTestingApiKey = isTestingApiKey,
+                    apiKeyTestResult = apiKeyTestResult,
+                    onClearApiKeyTestResult = vm::clearApiKeyTestResult,
+                    onSaveDirectApiConfig = vm::saveDirectApiConfig,
+                    onTestDirectApiKey = vm::testDirectApiKey,
+                    onClearDirectApiKey = vm::clearDirectApiKey,
                     onClearStatus = vm::clearAdminStatus,
                     onBack = { vm.navigateTo(AppScreen.CHAT) },
                     onSaveConfig = vm::saveRemoteMainConfig,

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.cloud.CloudMessage
 import com.example.data.cloud.RemoteLibrary
+import com.example.data.local.DirectApiConfig
 import com.example.domain.AppLanguage
 import com.example.domain.AppSettings
 import com.example.domain.ShamelaCatalog
@@ -46,14 +47,19 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 
 class ShamelaAiService {
 
-    private fun buildSystemInstruction(
+    private val directClient = DirectGeminiRestClient()
+
+    suspend fun testDirectApiKey(apiKey: String, modelId: String): Result<String> =
+        directClient.testApiKey(apiKey, modelId)
+
+    private fun buildSystemPromptText(
         settings: AppSettings,
         shamelaCategoryId: String,
         isVoiceCall: Boolean,
         activeLanguage: AppLanguage? = null,
         activeLibrary: RemoteLibrary? = null,
         customSystemPrompt: String = ""
-    ): Content {
+    ): String {
         val lang = activeLanguage ?: SupportedLanguages.byCode(settings.languageCode)
         val fallbackCategory = ShamelaCatalog.byId(shamelaCategoryId)
 
@@ -121,7 +127,27 @@ class ShamelaAiService {
             Maintain utmost respect, humility, warmth, and accuracy (ending complex legal points with "And Allah knows best" / equivalent in ${lang.englishName}).$adminAddendum
         """.trimIndent()
 
-        return content("system") { text(promptText) }
+        return promptText
+    }
+
+    private fun buildSystemInstruction(
+        settings: AppSettings,
+        shamelaCategoryId: String,
+        isVoiceCall: Boolean,
+        activeLanguage: AppLanguage? = null,
+        activeLibrary: RemoteLibrary? = null,
+        customSystemPrompt: String = ""
+    ): Content = content("system") {
+        text(
+            buildSystemPromptText(
+                settings = settings,
+                shamelaCategoryId = shamelaCategoryId,
+                isVoiceCall = isVoiceCall,
+                activeLanguage = activeLanguage,
+                activeLibrary = activeLibrary,
+                customSystemPrompt = customSystemPrompt
+            )
+        )
     }
 
     private fun createModel(
@@ -188,8 +214,32 @@ class ShamelaAiService {
         activeLanguage: AppLanguage? = null,
         activeLibrary: RemoteLibrary? = null,
         customSystemPrompt: String = "",
+        directApiConfig: DirectApiConfig = DirectApiConfig(),
         onChunk: suspend (String) -> Unit
     ): String {
+        // Use Flash-Lite directly for ultra-fast mode or live voice call latency
+        val useFastOnly = settings.fastMode || isVoiceCall
+
+        if (directApiConfig.isActive) {
+            val sysPromptText = buildSystemPromptText(
+                settings = settings,
+                shamelaCategoryId = shamelaCategoryId,
+                isVoiceCall = isVoiceCall,
+                activeLanguage = activeLanguage,
+                activeLibrary = activeLibrary,
+                customSystemPrompt = customSystemPrompt
+            )
+            return directClient.streamReply(
+                config = directApiConfig,
+                systemPromptText = sysPromptText,
+                historyMessages = historyMessages,
+                userText = userText,
+                attachedBitmap = attachedBitmap,
+                useFastOnly = useFastOnly,
+                onChunk = onChunk
+            )
+        }
+
         val sysInstruction = buildSystemInstruction(
             settings = settings,
             shamelaCategoryId = shamelaCategoryId,
@@ -229,9 +279,6 @@ class ShamelaAiService {
             text(effectivePrompt)
         }
 
-        // Use Flash-Lite directly for ultra-fast mode or live voice call latency
-        val useFastOnly = settings.fastMode || isVoiceCall
-
         return runWithFallback(
             primary = primary,
             fallback = fallback,
@@ -253,11 +300,19 @@ class ShamelaAiService {
     suspend fun generateTitle(
         userMessage: String,
         languageCode: String,
-        activeLanguage: AppLanguage? = null
+        activeLanguage: AppLanguage? = null,
+        directApiConfig: DirectApiConfig = DirectApiConfig()
     ): String {
         if (userMessage.isBlank()) return "Islamic Image Inquiry"
+        val lang = activeLanguage ?: SupportedLanguages.byCode(languageCode)
+        if (directApiConfig.isActive) {
+            return directClient.generateTitle(
+                config = directApiConfig,
+                userMessage = userMessage,
+                languageEnglishName = lang.englishName
+            )
+        }
         return try {
-            val lang = activeLanguage ?: SupportedLanguages.byCode(languageCode)
             val model = Firebase.ai.generativeModel(
                 modelName = "gemini-3.5-flash-lite",
                 generationConfig = generationConfig {

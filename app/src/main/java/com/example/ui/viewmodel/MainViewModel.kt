@@ -20,6 +20,8 @@ import com.example.data.cloud.RemoteBackgroundConfig
 import com.example.data.cloud.RemoteLanguage
 import com.example.data.cloud.RemoteLibrary
 import com.example.data.cloud.SupportTicket
+import com.example.data.local.DirectApiConfig
+import com.example.data.local.DirectApiKeyStore
 import com.example.data.local.SettingsRepository
 import com.example.data.voice.VoiceEngine
 import com.example.domain.AppLanguage
@@ -79,7 +81,16 @@ class MainViewModel(
     val isAdmin: Boolean = adminRepo.isCurrentUserAdmin()
 
     private val aiService = ShamelaAiService()
+    private val directApiKeyStore = DirectApiKeyStore(application)
     val voiceEngine = VoiceEngine(application)
+
+    val directApiConfig: StateFlow<DirectApiConfig> = directApiKeyStore.config
+
+    private val _isTestingApiKey = MutableStateFlow(false)
+    val isTestingApiKey: StateFlow<Boolean> = _isTestingApiKey.asStateFlow()
+
+    private val _apiKeyTestResult = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val apiKeyTestResult: StateFlow<Pair<Boolean, String>?> = _apiKeyTestResult.asStateFlow()
 
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -624,6 +635,7 @@ class MainViewModel(
                     activeLanguage = currentLang,
                     activeLibrary = currentLibrary,
                     customSystemPrompt = customPrompt,
+                    directApiConfig = directApiConfig.value,
                     onChunk = { accumulated ->
                         _streamingText.value = accumulated
                     }
@@ -640,7 +652,8 @@ class MainViewModel(
                             val smartTitle = aiService.generateTitle(
                                 userMsgText,
                                 currentSettings.languageCode,
-                                activeLanguage = currentLang
+                                activeLanguage = currentLang,
+                                directApiConfig = directApiConfig.value
                             )
                             repository.updateConversationTitle(convId, smartTitle)
                         }
@@ -670,7 +683,7 @@ class MainViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "AI generation failed", e)
                 val baseErr = e.localizedMessage ?: "Unable to reach AI Islam. Please try again."
-                val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
+                val finalErr = if (!directApiConfig.value.isActive && baseErr.contains("App Check", ignoreCase = true)) {
                     "$baseErr\nProvider: $activeAppCheckProvider. Please wait a few minutes before retrying."
                 } else {
                     baseErr
@@ -894,6 +907,7 @@ class MainViewModel(
                     activeLanguage = resolveActiveLanguage(settings.value.languageCode),
                     activeLibrary = resolveActiveLibrary(_activeCategoryId.value),
                     customSystemPrompt = remoteConfig.value.customSystemPrompt,
+                    directApiConfig = directApiConfig.value,
                     onChunk = { accumulated ->
                         _voiceCallAssistantText.value = accumulated
                     }
@@ -925,7 +939,7 @@ class MainViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Voice call AI error", e)
                 val baseErr = e.localizedMessage ?: "Voice response failed."
-                val finalErr = if (baseErr.contains("App Check", ignoreCase = true)) {
+                val finalErr = if (!directApiConfig.value.isActive && baseErr.contains("App Check", ignoreCase = true)) {
                     "$baseErr\nProvider: $activeAppCheckProvider. Please wait a few minutes before retrying."
                 } else {
                     baseErr
@@ -1059,6 +1073,56 @@ class MainViewModel(
     fun deleteSupportTicket(ticketId: String) {
         runAdminTask("Support ticket deleted.") {
             adminRepo.deleteTicket(ticketId)
+        }
+    }
+
+    // --- Admin Direct Gemini API Key (Encrypted Local Admin Device Only) ---
+    fun clearApiKeyTestResult() {
+        _apiKeyTestResult.value = null
+    }
+
+    fun saveDirectApiConfig(enabled: Boolean, apiKey: String, modelId: String) {
+        if (!isAdmin) {
+            _adminStatusMessage.value = "Admin privileges required."
+            return
+        }
+        val cleaned = apiKey.trim()
+        if (enabled && cleaned.isEmpty()) {
+            _adminStatusMessage.value = "Paste a Gemini API key before enabling Direct API mode."
+            return
+        }
+        val saved = directApiKeyStore.save(enabled = enabled, apiKey = cleaned, modelId = modelId)
+        _adminStatusMessage.value = when {
+            !saved -> "Could not securely store API key on this device."
+            enabled && cleaned.isNotEmpty() -> "Direct Gemini API key saved locally and enabled."
+            else -> "Switched back to Firebase AI Logic."
+        }
+    }
+
+    fun clearDirectApiKey() {
+        if (!isAdmin) {
+            _adminStatusMessage.value = "Admin privileges required."
+            return
+        }
+        directApiKeyStore.clearKey()
+        _apiKeyTestResult.value = null
+        _adminStatusMessage.value = "Local API key removed. Using Firebase AI Logic."
+    }
+
+    fun testDirectApiKey(apiKey: String, modelId: String) {
+        if (!isAdmin) {
+            _adminStatusMessage.value = "Admin privileges required."
+            return
+        }
+        viewModelScope.launch {
+            _isTestingApiKey.value = true
+            _apiKeyTestResult.value = null
+            aiService.testDirectApiKey(apiKey, modelId)
+                .onSuccess { msg -> _apiKeyTestResult.value = true to msg }
+                .onFailure { err ->
+                    _apiKeyTestResult.value = false to (err.localizedMessage ?: "API key test failed.")
+                }
+            _isTestingApiKey.value = false
         }
     }
 
